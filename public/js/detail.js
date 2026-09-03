@@ -100,9 +100,12 @@ function render(detail) {
                 </span>
               </div>
               <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.15rem">
-                ${h.callNo  ? `索書號：${escHtml(h.callNo)}` : ''}
-                ${h.type    ? `　類型：${escHtml(h.type)}` : ''}
-                ${b.due     ? `　應還：${escHtml(b.due)}` : ''}
+                ${[
+                  h.barcode ? `條碼號：${escHtml(h.barcode)}` : '',
+                  h.callNo  ? `索書號：${escHtml(h.callNo)}` : '',
+                  h.type    ? `類型：${escHtml(h.type)}` : '',
+                  b.due     ? `應還：${escHtml(b.due)}` : '',
+                ].filter(Boolean).join('　')}
               </div>
             </div>`;
           }).join('<hr style="border:none;border-top:1px solid var(--border);margin:0.25rem 0">')
