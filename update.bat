@@ -1,25 +1,66 @@
 @echo off
-chcp 65001 >nul
+setlocal
 cd /d "%~dp0"
-title 圖書館系統
-echo ============================================
-echo     圖書館系統 - 更新並啟動
-echo ============================================
-echo.
-echo [1/3] 從 GitHub 取得最新版本...
-git fetch origin
-git reset --hard origin/main
-echo.
-echo [2/3] 停止舊的伺服器（若有）...
-for /f "tokens=5" %%a in ('netstat -ano ^| findstr :3000 ^| findstr LISTENING') do taskkill /F /PID %%a >nul 2>&1
-timeout /t 1 /nobreak >nul
-echo.
-echo [3/3] 啟動伺服器...
-echo.
-echo   *** 請保持這個視窗開著，關掉伺服器就會停止 ***
-echo   *** 要停止請按 Ctrl+C，或直接關閉視窗       ***
-echo.
-node server.js
-echo.
-echo *** 伺服器已停止。按任意鍵關閉視窗。***
-pause >nul
+title Library server - update and start
+
+where git >nul 2>&1
+if errorlevel 1 (
+  echo Git was not found. Install Git and try again.
+  pause
+  exit /b 1
+)
+git rev-parse --is-inside-work-tree >nul 2>&1
+if errorlevel 1 (
+  echo This folder is not a Git working tree.
+  pause
+  exit /b 1
+)
+for /f "delims=" %%B in ('git branch --show-current') do set "LIBRARY_BRANCH=%%B"
+if not "%LIBRARY_BRANCH%"=="main" (
+  echo Switch to the main branch before updating.
+  pause
+  exit /b 1
+)
+git diff --quiet --ignore-submodules --
+if errorlevel 1 (
+  echo Tracked files have local changes. Update stopped to protect them.
+  echo Save or commit those changes before updating.
+  pause
+  exit /b 1
+)
+git diff --cached --quiet --ignore-submodules --
+if errorlevel 1 (
+  echo Staged changes exist. Update stopped to protect them.
+  pause
+  exit /b 1
+)
+netstat -ano -p tcp | findstr /R /C:":3000 .*LISTENING" >nul
+if not errorlevel 1 (
+  echo Port 3000 is already in use. Close the existing server window first.
+  pause
+  exit /b 1
+)
+
+rem Read this entire block before the update, since Git can replace update.bat.
+(
+  echo Fetching updates from GitHub...
+  git fetch origin main
+  if errorlevel 1 (
+    echo Fetch failed. Check the network and GitHub access.
+    pause
+    exit /b 1
+  )
+  git merge --ff-only origin/main
+  if errorlevel 1 (
+    echo Update failed. No forced reset was performed.
+    pause
+    exit /b 1
+  )
+  if not exist "start-library.bat" (
+    echo start-library.bat was not found after the update.
+    pause
+    exit /b 1
+  )
+  echo Update complete. Starting the server...
+  call "%~dp0start-library.bat"
+)

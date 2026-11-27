@@ -1,25 +1,28 @@
 @echo off
-chcp 65001 >nul
+setlocal
 cd /d "%~dp0"
-title 圖書館查詢系統 (請勿關閉此視窗)
-
-netstat -ano | findstr ":3000" | findstr "LISTENING" >nul
+title Library server - keep this window open
+where node >nul 2>&1
+if errorlevel 1 (
+  echo Node.js was not found. Install Node.js and try again.
+  pause
+  exit /b 1
+)
+if not exist "server.js" (
+  echo server.js was not found in this folder.
+  pause
+  exit /b 1
+)
+netstat -ano -p tcp | findstr /R /C:":3000 .*LISTENING" >nul
 if not errorlevel 1 (
-    echo [!] 無法啟動：連接埠 3000 已被其他程式使用。
-    echo     若圖書館系統已經開啟，請直接使用原本的視窗。
-    echo.
-    pause
-    exit /b 1
+  echo Port 3000 is already in use. Close the existing server window first.
+  pause
+  exit /b 1
 )
-
+:loop
+echo Starting library server...
 node server.js
-set "SERVER_EXIT_CODE=%ERRORLEVEL%"
 echo.
-if "%SERVER_EXIT_CODE%"=="0" (
-    echo [!] 伺服器已停止。
-) else (
-    echo [!] 伺服器異常停止，錯誤碼：%SERVER_EXIT_CODE%
-    echo     請保留上方錯誤訊息以便排查。
-)
-pause
-exit /b %SERVER_EXIT_CODE%
+echo Server stopped. Restarting in 5 seconds. Close this window to stop.
+timeout /t 5 /nobreak >nul
+goto loop
