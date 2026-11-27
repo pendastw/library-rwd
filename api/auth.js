@@ -1,4 +1,5 @@
 const { createSession, destroySession, getSession, setSessionCookie, clearSessionCookie } = require('./_session');
+const fetch = require('node-fetch');
 
 const BASE_URL = 'https://collections.dyhu.edu.tw';
 // 連圖書館的逾時上限。放寬到 20 秒：尖峰時 HyLib 偶爾慢個十幾秒，

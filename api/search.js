@@ -1,4 +1,5 @@
 const cheerio = require('cheerio');
+const fetch = require('node-fetch');
 
 const BASE_URL = 'https://collections.dyhu.edu.tw';
 const TIMEOUT_MS = 9000;
