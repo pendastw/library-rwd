@@ -61,6 +61,10 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: '請輸入搜尋關鍵字' });
   }
 
+  // ISBN 的連字號與空白只是排版；保留其他輸入，避免改變非 ISBN 的搜尋語意。
+  const compactIsbn = field === 'ISBN' ? q.normalize('NFKC').replace(/[\s\-‐‑‒–—−]/g, '') : '';
+  const searchInput = /^(?:\d{13}|\d{9}[\dXx])$/.test(compactIsbn) ? compactIsbn.toUpperCase() : q;
+
   const useCache = req.query.debug !== '1';
   const cacheKey = `s|${field}|${type}|${sortKey}|${page}|${q.trim()}`;
   if (useCache) {
@@ -78,7 +82,7 @@ module.exports = async (req, res) => {
       execode: TYPE_EXECODE[type] || '',
       authoriz: '1',
       search_field: field,
-      search_input: q,
+      search_input: searchInput,
       searchsymbol: 'hyLibCore.webpac.search.common_symbol',
       nowpage: String(page),
       sortfield: sortParams.sortfield,
@@ -124,6 +128,42 @@ module.exports = async (req, res) => {
     }
 
     const $ = cheerio.load(html);
+
+    // HyLib 在只有一筆結果時會以 JavaScript 直接跳至詳情頁，並不輸出書單。
+    // 只接受 script 中唯一的數字書目 ID，避免把一般書單中的連結誤判為跳轉。
+    const detailIds = new Set();
+    if (!$('a.bookname').length) {
+      $('script').each((_, script) => {
+        for (const match of ($(script).html() || '').matchAll(/bookDetail\.do\?id=(\d+)/gi)) detailIds.add(match[1]);
+      });
+    }
+    if (detailIds.size === 1) {
+      const marcid = [...detailIds][0];
+      const detailResp = await fetchWithTimeout(`${BASE_URL}/bookDetail.do?id=${marcid}`, {
+        headers: { ...HEADERS, 'Referer': `${BASE_URL}/booksearch.do`, 'Cookie': cookieHeader },
+      });
+      if (!detailResp.ok) throw new Error(`原系統書目回應錯誤: ${detailResp.status}`);
+      const $detail = cheerio.load(await detailResp.text());
+      const title = $detail('td.mainconC h3').first().text().trim();
+      if (!title) throw new Error('無法解析原系統的單筆書目');
+      const meta = {};
+      $detail('#detailViewDetailContent tr').each((_, row) => {
+        const cells = $detail(row).find('td');
+        if (cells.length >= 2) meta[$detail(cells[0]).text().trim().replace(/[:：]$/, '')] = $detail(cells[1]).text().trim();
+      });
+      const typeText = $detail('img[title]').map((_, el) => $detail(el).attr('title')).get().join(' ');
+      const isEbook = /電子書|e-book|E-resource/i.test(typeText);
+      const coverSrc = $detail('div.scrollableDiv img[src]').first().attr('src') || '';
+      const book = {
+        title, author: meta['作者'] || '', publisher: meta['出版社'] || '', year: meta['出版年'] || '',
+        cover: /^https?:\/\//i.test(coverSrc) ? coverSrc : '', marcid,
+        type: isEbook ? 'ebook' : 'book',
+        ebookUrl: isEbook ? `${BASE_URL}/bookDetail.do?id=${marcid}` : '',
+      };
+      const result = { books: Number(page) === 1 ? [book] : [], total: 1, dataTypes: [], page: parseInt(page), query: q, field };
+      if (useCache) cacheSet(cacheKey, result);
+      return res.json(result);
+    }
 
     // 解析總筆數
     let total = 0;
