@@ -102,6 +102,11 @@ img { max-width: 100%; display: block; }
   flex-shrink: 0;
 }
 
+.header-search select option {
+  color: var(--text);
+  background: #fff;
+}
+
 /* ===== Hero / Search Section (index) ===== */
 .hero {
   background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
