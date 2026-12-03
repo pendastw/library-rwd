@@ -57,8 +57,21 @@ module.exports = async (req, res) => {
   const sortKey = SORT_MAP[req.query.sort] ? req.query.sort : 'year_desc';
   const sortParams = SORT_MAP[sortKey];
 
-  if (!q || !q.trim()) {
+  if (typeof q !== 'string' || !q.trim()) {
     return res.status(400).json({ error: '請輸入搜尋關鍵字' });
+  }
+
+  const validFields = new Set(['FullText', 'TI', 'PN', 'ISBN', 'SU', 'PU']);
+  const conditions = [{ q: q.trim(), field }];
+  for (let i = 2; i <= 5; i++) {
+    const term = req.query[`q${i}`];
+    if (term == null || term === '') continue;
+    const nextField = req.query[`field${i}`] || 'FullText';
+    const op = req.query[`op${i}`] || 'and';
+    if (typeof term !== 'string' || !term.trim() || !validFields.has(nextField) || !['and', 'or', 'not'].includes(op)) {
+      return res.status(400).json({ error: '進階查詢條件無效' });
+    }
+    conditions.push({ q: term.trim(), field: nextField, op });
   }
 
   // ISBN 的連字號與空白只是排版；保留其他輸入，避免改變非 ISBN 的搜尋語意。
@@ -66,7 +79,7 @@ module.exports = async (req, res) => {
   const searchInput = /^(?:\d{13}|\d{9}[\dXx])$/.test(compactIsbn) ? compactIsbn.toUpperCase() : q;
 
   const useCache = req.query.debug !== '1';
-  const cacheKey = `s|${field}|${type}|${sortKey}|${page}|${q.trim()}`;
+  const cacheKey = JSON.stringify(['s', conditions, type, sortKey, page]);
   if (useCache) {
     const cached = cacheGet(cacheKey);
     if (cached) {
@@ -76,22 +89,33 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const commonParams = {
-      searchtype: 'simplesearch',
+    const commonParams = new URLSearchParams({
+      searchtype: conditions.length > 1 ? 'adsearch' : 'simplesearch',
       execodeHidden: 'true',
       execode: TYPE_EXECODE[type] || '',
       authoriz: '1',
-      search_field: field,
-      search_input: searchInput,
-      searchsymbol: 'hyLibCore.webpac.search.common_symbol',
       nowpage: String(page),
       sortfield: sortParams.sortfield,
       sorttype: sortParams.sorttype,
-    };
+    });
+    if (conditions.length > 1) {
+      commonParams.set('showtuple', '10');
+      commonParams.set('querytype', '0');
+      commonParams.set('cln', 'all');
+      commonParams.set('CLASSTYPE', 'all');
+      commonParams.set('CLAN', 'all');
+    }
+    conditions.forEach((condition, index) => {
+      if (index) commonParams.append('op', condition.op);
+      commonParams.append('search_field', condition.field);
+      const isbn = condition.field === 'ISBN' ? condition.q.normalize('NFKC').replace(/[\s\-‐‑‒–—−]/g, '') : '';
+      commonParams.append('search_input', index === 0 ? searchInput : (/^(?:\d{13}|\d{9}[\dXx])$/.test(isbn) ? isbn.toUpperCase() : condition.q));
+      commonParams.append('searchsymbol', 'hyLibCore.webpac.search.common_symbol');
+    });
 
     // Step 1: 先呼叫 bookSearchList.do 取得 session cookie 和 resid
     const initResp = await fetchWithTimeout(
-      `${BASE_URL}/bookSearchList.do?${new URLSearchParams(commonParams)}`,
+      `${BASE_URL}/bookSearchList.do?${commonParams}`,
       { headers: { ...HEADERS, 'Referer': `${BASE_URL}/webpacIndex.jsp` } }
     );
 
@@ -111,7 +135,7 @@ module.exports = async (req, res) => {
     });
 
     // Step 2: 呼叫 booksearch.do 取得真實書單
-    const bookParams = new URLSearchParams({ ...commonParams });
+    const bookParams = new URLSearchParams(commonParams);
     if (resid) bookParams.set('resid', resid);
 
     const cookieHeader = jsessionid ? `JSESSIONID=${jsessionid}` : '';

@@ -187,6 +187,17 @@ img { max-width: 100%; display: block; }
 
 .btn-search:hover { background: var(--primary-light); }
 
+.advanced-search { color: var(--text); text-align: left; margin-bottom: 0.75rem; }
+.advanced-search summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.hero .advanced-search p { color: var(--text-muted); font-size: 0.8rem; margin: 0.5rem 0; }
+.advanced-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; }
+.advanced-row select, .advanced-row input, .advanced-row button, .add-condition { padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; }
+.advanced-row input { flex: 1 1 150px; min-width: 0; background: white; }
+.advanced-row button, .add-condition { cursor: pointer; }
+.query-summary { margin: 1rem 0; padding: 0.75rem; background: white; border-radius: var(--radius); overflow-wrap: anywhere; }
+.search-options { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; color: var(--text); text-align: left; }
+.search-options select { padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; }
+
 .search-hint { font-size: 0.8rem; color: var(--text-muted); text-align: left; }
 
 /* ===== Carousel ===== */

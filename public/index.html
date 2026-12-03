@@ -43,7 +43,23 @@
         <input type="text" id="searchInput" placeholder="輸入關鍵字，例如：護理學、解剖學…" aria-label="搜尋關鍵字">
         <button class="btn-search" onclick="goSearch()">搜尋</button>
       </div>
-      <p class="search-hint">可依書名、作者、ISBN 或主題進行查詢</p>
+      <details class="advanced-search" id="advancedSearch">
+        <summary>進階查詢（布林條件）</summary>
+        <p>依序組合條件；留白的條件不會加入查詢。</p>
+        <div id="advancedRows"></div>
+        <button type="button" class="add-condition" id="addCondition">＋ 新增條件</button>
+      </details>
+      <div class="search-options">
+        <label for="searchType">館藏類型</label>
+        <select id="searchType">
+          <option value="all">全部類型</option>
+          <option value="book">圖書</option>
+          <option value="ebook">電子書</option>
+          <option value="journal">期刊</option>
+          <option value="media">視聽資料</option>
+        </select>
+      </div>
+      <p class="search-hint">可依書名、作者、ISBN、主題或出版社查詢，並事先選擇館藏類型</p>
     </div>
   </section>
 
@@ -72,6 +88,34 @@
 
   <script>
     // ── 搜尋 ──────────────────────────────────
+    const searchParams = new URLSearchParams(location.search);
+    const fields = [['FullText', '關鍵字'], ['TI', '書名'], ['PN', '作者'], ['ISBN', 'ISBN'], ['SU', '主題'], ['PU', '出版社']];
+    const advancedRows = document.getElementById('advancedRows');
+    function addCondition(value = '', field = 'FullText', op = 'and') {
+      if (advancedRows.children.length >= 4) return;
+      const row = document.createElement('div');
+      row.className = 'advanced-row';
+      row.innerHTML = `<select class="condition-op" aria-label="布林運算"><option value="and">AND 且</option><option value="or">OR 或</option><option value="not">NOT 不含</option></select><select class="condition-field" aria-label="條件欄位">${fields.map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select><input class="condition-input" type="text" aria-label="條件檢索詞" placeholder="輸入檢索詞"><button type="button" class="remove-condition" aria-label="移除此條件">移除</button>`;
+      row.querySelector('.condition-op').value = op;
+      row.querySelector('.condition-field').value = field;
+      row.querySelector('.condition-input').value = value;
+      row.querySelector('.remove-condition').addEventListener('click', () => { row.remove(); updateAddButton(); });
+      row.querySelector('.condition-input').addEventListener('keydown', e => { if (e.key === 'Enter') goSearch(); });
+      advancedRows.appendChild(row);
+      updateAddButton();
+    }
+    function updateAddButton() { document.getElementById('addCondition').hidden = advancedRows.children.length >= 4; }
+    document.getElementById('addCondition').addEventListener('click', () => addCondition());
+    document.getElementById('searchInput').value = searchParams.get('q') || '';
+    document.getElementById('searchField').value = searchParams.get('field') || 'FullText';
+    document.getElementById('searchType').value = searchParams.get('type') || 'all';
+    for (let i = 2; i <= 5; i++) {
+      if (searchParams.get(`q${i}`)) {
+        document.getElementById('advancedSearch').open = true;
+        addCondition(searchParams.get(`q${i}`), searchParams.get(`field${i}`) || 'FullText', searchParams.get(`op${i}`) || 'and');
+      }
+    }
+    if (!advancedRows.children.length) addCondition();
     document.getElementById('searchInput').addEventListener('keydown', e => {
       if (e.key === 'Enter') goSearch();
     });
@@ -79,8 +123,19 @@
     function goSearch() {
       const q = document.getElementById('searchInput').value.trim();
       const field = document.getElementById('searchField').value;
+      const type = document.getElementById('searchType').value;
       if (!q) { document.getElementById('searchInput').focus(); return; }
-      window.location.href = `results.html?q=${encodeURIComponent(q)}&field=${field}`;
+      const params = new URLSearchParams({ q, field, type });
+      let i = 2;
+      for (const row of advancedRows.children) {
+        const value = row.querySelector('.condition-input').value.trim();
+        if (!value) continue;
+        params.set(`q${i}`, value);
+        params.set(`field${i}`, row.querySelector('.condition-field').value);
+        params.set(`op${i}`, row.querySelector('.condition-op').value);
+        i++;
+      }
+      window.location.href = `results.html?${params}`;
     }
 
     // ── 跑馬燈（動態讀取原網站首頁 TabbedPanels3 的分類，原網站改版本站自動跟著更新）──

@@ -10,6 +10,22 @@ const countEl = document.getElementById('resultsCount');
 const paginationEl = document.getElementById('pagination');
 const headerInput = document.getElementById('headerInput');
 const headerField = document.getElementById('headerField');
+const extraConditions = [];
+for (let i = 2; i <= 5; i++) {
+  if (params.get(`q${i}`)) extraConditions.push({ q: params.get(`q${i}`), field: params.get(`field${i}`) || 'FullText', op: params.get(`op${i}`) || 'and' });
+}
+if (extraConditions.length) {
+  const labels = { FullText: '關鍵字', TI: '書名', PN: '作者', ISBN: 'ISBN', SU: '主題', PU: '出版社' };
+  const summary = document.getElementById('querySummary');
+  const parts = [`${labels[currentField] || currentField}：${currentQuery}`];
+  extraConditions.forEach(c => parts.push(`${c.op.toUpperCase()} ${labels[c.field] || c.field}：${c.q}`));
+  summary.append(document.createTextNode(parts.join('　')));
+  const edit = document.createElement('a');
+  edit.textContent = '修改進階查詢';
+  edit.href = `index.html?${params}`;
+  summary.append('　', edit);
+  summary.hidden = false;
+}
 
 // 類型標籤容器
 const typeTabsEl = document.getElementById('typeTabs');
@@ -24,7 +40,7 @@ function goSearch() {
   const q = headerInput.value.trim();
   const field = headerField.value;
   if (!q) return;
-  window.location.href = `results.html?q=${encodeURIComponent(q)}&field=${field}`;
+  window.location.href = `results.html?${new URLSearchParams({ q, field, type: currentType })}`;
 }
 
 async function loadResults(q, field, page) {
@@ -33,8 +49,9 @@ async function loadResults(q, field, page) {
   paginationEl.innerHTML = '';
 
   try {
-    const typeParam = currentType !== 'all' ? `&type=${currentType}` : '';
-    const url = `/api/search?q=${encodeURIComponent(q)}&field=${field}&page=${page}&sort=${currentSort}${typeParam}`;
+    const apiParams = new URLSearchParams({ q, field, page, sort: currentSort, type: currentType });
+    extraConditions.forEach((c, i) => { apiParams.set(`q${i + 2}`, c.q); apiParams.set(`field${i + 2}`, c.field); apiParams.set(`op${i + 2}`, c.op); });
+    const url = `/api/search?${apiParams}`;
     const res = await fetch(url);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '查詢失敗');
@@ -49,7 +66,7 @@ const TYPE_LABEL = { all: '全部', book: '圖書', ebook: '電子書', journal:
 const TYPE_ICON  = { all: '📚', book: '📖', ebook: '💻', journal: '📰', media: '🎬' };
 
 // 從 sessionStorage 恢復類型統計
-const cacheKey = `dtypes_${currentQuery}_${currentField}`;
+const cacheKey = `dtypes_${JSON.stringify([currentQuery, currentField, extraConditions])}`;
 let cachedDataTypes = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
 let cachedTotalAll = parseInt(sessionStorage.getItem(cacheKey + '_total') || '0');
 
@@ -67,13 +84,15 @@ function render(data) {
   }
 
   // 渲染類型分頁標籤
-  if (typeTabsEl && cachedDataTypes) {
-    const tabs = [{ typeKey: 'all', name: '全部', count: cachedTotalAll }].concat(cachedDataTypes);
+  if (typeTabsEl) {
+    const tabs = cachedDataTypes
+      ? [{ typeKey: 'all', name: '全部', count: cachedTotalAll }].concat(cachedDataTypes)
+      : Object.entries(TYPE_LABEL).map(([typeKey, name]) => ({ typeKey, name }));
     typeTabsEl.innerHTML = tabs.map(t => {
       const key = t.typeKey || 'all';
       const isActive = currentType === key;
       return `<button class="type-tab${isActive ? ' active' : ''}" onclick="switchType('${key}')">
-        ${TYPE_ICON[key] || '📄'} ${t.name} <span class="tab-count">${t.count}</span>
+        ${TYPE_ICON[key] || '📄'} ${t.name} ${t.count == null ? '' : `<span class="tab-count">${t.count}</span>`}
       </button>`;
     }).join('');
   }
