@@ -37,6 +37,7 @@
           <option value="TI">書名</option>
           <option value="PN">作者</option>
           <option value="ISBN">ISBN</option>
+          <option value="ACN">條碼號</option>
           <option value="SU">主題</option>
           <option value="PU">出版社</option>
         </select>
@@ -59,7 +60,7 @@
           <option value="media">視聽資料</option>
         </select>
       </div>
-      <p class="search-hint">可依書名、作者、ISBN、主題或出版社查詢，並事先選擇館藏類型</p>
+      <p class="search-hint">可依書名、作者、ISBN、條碼號、主題或出版社查詢，並事先選擇館藏類型</p>
     </div>
   </section>
 
@@ -89,7 +90,7 @@
   <script>
     // ── 搜尋 ──────────────────────────────────
     const searchParams = new URLSearchParams(location.search);
-    const fields = [['FullText', '關鍵字'], ['TI', '書名'], ['PN', '作者'], ['ISBN', 'ISBN'], ['SU', '主題'], ['PU', '出版社']];
+    const fields = [['FullText', '關鍵字'], ['TI', '書名'], ['PN', '作者'], ['ISBN', 'ISBN'], ['ACN', '條碼號'], ['SU', '主題'], ['PU', '出版社']];
     const advancedRows = document.getElementById('advancedRows');
     function addCondition(value = '', field = 'FullText', op = 'and') {
       if (advancedRows.children.length >= 4) return;

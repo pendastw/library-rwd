@@ -61,7 +61,7 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: '請輸入搜尋關鍵字' });
   }
 
-  const validFields = new Set(['FullText', 'TI', 'PN', 'ISBN', 'SU', 'PU']);
+  const validFields = new Set(['FullText', 'TI', 'PN', 'ISBN', 'ACN', 'SU', 'PU']);
   const conditions = [{ q: q.trim(), field }];
   for (let i = 2; i <= 5; i++) {
     const term = req.query[`q${i}`];

@@ -15,7 +15,7 @@ for (let i = 2; i <= 5; i++) {
   if (params.get(`q${i}`)) extraConditions.push({ q: params.get(`q${i}`), field: params.get(`field${i}`) || 'FullText', op: params.get(`op${i}`) || 'and' });
 }
 if (extraConditions.length) {
-  const labels = { FullText: '關鍵字', TI: '書名', PN: '作者', ISBN: 'ISBN', SU: '主題', PU: '出版社' };
+  const labels = { FullText: '關鍵字', TI: '書名', PN: '作者', ISBN: 'ISBN', ACN: '條碼號', SU: '主題', PU: '出版社' };
   const summary = document.getElementById('querySummary');
   const parts = [`${labels[currentField] || currentField}：${currentQuery}`];
   extraConditions.forEach(c => parts.push(`${c.op.toUpperCase()} ${labels[c.field] || c.field}：${c.q}`));

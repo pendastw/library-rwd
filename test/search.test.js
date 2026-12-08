@@ -29,4 +29,12 @@ test('進階查詢以原系統的重複欄位與布林運算傳遞完整條件',
     assert.equal(url.searchParams.get('nowpage'), '2');
     assert.equal(url.searchParams.get('sortfield'), 'OTI');
   }
+  urls.length = 0;
+  await handler({ query: { q: '護理', field: 'TI', q2: '001234', field2: 'ACN', op2: 'and' } }, res);
+  assert.equal(res.statusCode, undefined);
+  assert.equal(urls.length, 2);
+  for (const url of urls) {
+    assert.deepEqual(url.searchParams.getAll('search_field'), ['TI', 'ACN']);
+    assert.deepEqual(url.searchParams.getAll('search_input'), ['護理', '001234']);
+  }
 });
