@@ -8,6 +8,7 @@ backBtn.href = backUrl;
 const HOLDINGS_PER_PAGE = 10;
 let holdingPage = 1;
 let allHoldings = [];
+let holdingsIncomplete = false;
 
 function escHtml(str) {
   return String(str || '')
@@ -34,7 +35,7 @@ async function loadDetail() {
 }
 
 // Fields to exclude from the generic table (shown separately)
-const EXCLUDED = new Set(['title', 'cover', 'holdings', 'holdingsUrl']);
+const EXCLUDED = new Set(['title', 'cover', 'holdings', 'holdingsUrl', 'holdingsIncomplete']);
 
 // Display name mapping for common MARC-like labels
 const LABEL_MAP = {
@@ -66,8 +67,9 @@ function holdingBadge(h) {
 function renderHoldingPage() {
   const totalPages = Math.max(1, Math.ceil(allHoldings.length / HOLDINGS_PER_PAGE));
   holdingPage = Math.min(Math.max(holdingPage, 1), totalPages);
-  document.getElementById('holdingSummary').textContent =
-    `共 ${allHoldings.length} 本館藏，總共 ${totalPages} 頁；第 ${holdingPage} / ${totalPages} 頁（每頁 10 本，依索書號排序）`;
+  document.getElementById('holdingSummary').textContent = holdingsIncomplete
+    ? `館藏資料未完整載入；目前取得 ${allHoldings.length} 本，第 ${holdingPage} / ${totalPages} 頁（每頁 10 本，依索書號排序）`
+    : `共 ${allHoldings.length} 本館藏，總共 ${totalPages} 頁；第 ${holdingPage} / ${totalPages} 頁（每頁 10 本，依索書號排序）`;
 
   const visible = allHoldings.slice((holdingPage - 1) * HOLDINGS_PER_PAGE, holdingPage * HOLDINGS_PER_PAGE);
   document.getElementById('holdingList').innerHTML = visible.length
@@ -168,6 +170,7 @@ function render(detail) {
     </div>`;
 
   allHoldings = detail.holdings || [];
+  holdingsIncomplete = !!detail.holdingsIncomplete;
   holdingPage = 1;
   renderHoldingPage();
 }

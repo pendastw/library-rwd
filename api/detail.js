@@ -209,24 +209,41 @@ module.exports = async (req, res) => {
     // ── 即時館藏狀態：呼叫 HoldListForBookDetailAjax.do 取得每冊「目前狀態」（書在館 / 借出+到期日）──
     // 回傳為 HTML 表格，欄位順序：序｜條碼｜館藏位置｜索書號｜資料類型｜目前狀態｜架號｜附件｜預約
     try {
-      const holdController = new AbortController();
-      const holdTimer = setTimeout(() => holdController.abort(), TIMEOUT_MS);
-      const holdResp = await fetch(`${BASE_URL}/maintain/HoldListForBookDetailAjax.do`, {
-        method: 'POST',
-        signal: holdController.signal,
-        headers: {
-          ...HEADERS,
-          'Cookie': cookieHeader,
-          'Referer': `${BASE_URL}/bookDetail.do?id=${marcid}`,
-          'X-Requested-With': 'XMLHttpRequest',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: `id=${encodeURIComponent(marcid)}`,
-      }).finally(() => clearTimeout(holdTimer));
-
-      const $h = cheerio.load(await holdResp.text());
       const liveHoldings = [];
-      $h('table tr').each((_, tr) => {
+      const seenLive = new Set();
+      const holdSort = 'c.collection_code desc,f.feature_code desc,class_no desc,author_no desc,description3 desc,description desc,description2-desc,description4-desc';
+      const pageSize = 10;
+      // 原系統的館藏 AJAX 預設每頁 10 冊，翻頁參數由原頁面的 holdlist() 使用。
+      for (let page = 1; page <= 100; page++) {
+        const holdController = new AbortController();
+        const holdTimer = setTimeout(() => holdController.abort(), TIMEOUT_MS);
+        const body = new URLSearchParams({
+          id: marcid,
+          LOC: '',
+          execcode2: 'm',
+          selectHoldNumInPage: String(pageSize),
+          selectHoldPage: String(page),
+          startHoldPage: String(Math.max(1, page - 2)),
+          endHoldPage: String(Math.max(5, page + 2)),
+          holdSort,
+        });
+        const holdResp = await fetch(`${BASE_URL}/maintain/HoldListForBookDetailAjax.do`, {
+          method: 'POST',
+          signal: holdController.signal,
+          headers: {
+            ...HEADERS,
+            'Cookie': cookieHeader,
+            'Referer': `${BASE_URL}/bookDetail.do?id=${marcid}`,
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: body.toString(),
+        }).finally(() => clearTimeout(holdTimer));
+        if (!holdResp.ok) throw new Error(`原系統館藏回應錯誤: ${holdResp.status}`);
+
+        const $h = cheerio.load(await holdResp.text());
+        const pageHoldings = [];
+        $h('table tr').each((_, tr) => {
         const tds = $h(tr).find('td');
         if (tds.length < 9) return;
         const cell = (i) => $h(tds[i]).text().replace(/\s+/g, ' ').trim();
@@ -244,7 +261,7 @@ module.exports = async (req, res) => {
           }
         }
 
-        liveHoldings.push({
+        pageHoldings.push({
           barcode:  cell(1),
           location: cell(2),
           callNo:   cell(3),
@@ -254,7 +271,17 @@ module.exports = async (req, res) => {
           reserve:  cell(8),
           reserveParams,
         });
-      });
+        });
+        let newCount = 0;
+        for (const h of pageHoldings) {
+          const key = h.barcode || `${h.location}|${h.callNo}|${h.type}|${h.status}`;
+          if (seenLive.has(key)) continue;
+          seenLive.add(key);
+          liveHoldings.push(h);
+          newCount++;
+        }
+        if (pageHoldings.length < pageSize || newCount === 0) break;
+      }
       // 即時表格可能只回傳前 10 冊；以條碼對應 MARC 805，保留其餘館藏。
       if (liveHoldings.length) {
         const liveByBarcode = new Map(liveHoldings.filter(h => h.barcode).map(h => [h.barcode, h]));
@@ -269,7 +296,8 @@ module.exports = async (req, res) => {
         detail.holdingsUrl = '';
       }
     } catch (e) {
-      // 即時館藏抓取失敗就沿用上面的 MARC 805 版本（狀態顯示「請至館內確認」）
+      // MARC 805 也可能只列出前 10 冊；不可將備援資料宣稱為完整館藏。
+      detail.holdingsIncomplete = true;
     }
 
     const callNoSort = new Intl.Collator('zh-TW', { numeric: true, sensitivity: 'base' });
