@@ -5,6 +5,9 @@ const backUrl = params.get('back') || 'results.html';
 const contentEl = document.getElementById('detailContent');
 const backBtn = document.getElementById('backBtn');
 backBtn.href = backUrl;
+const HOLDINGS_PER_PAGE = 10;
+let holdingPage = 1;
+let allHoldings = [];
 
 function escHtml(str) {
   return String(str || '')
@@ -60,6 +63,59 @@ function holdingBadge(h) {
   return { html: `<span class="holding-status" style="background:#eee;color:#666">${escHtml(raw || '—')}</span>`, due: '' };
 }
 
+function renderHoldingPage() {
+  const totalPages = Math.max(1, Math.ceil(allHoldings.length / HOLDINGS_PER_PAGE));
+  holdingPage = Math.min(Math.max(holdingPage, 1), totalPages);
+  document.getElementById('holdingSummary').textContent =
+    `共 ${allHoldings.length} 本館藏，總共 ${totalPages} 頁；第 ${holdingPage} / ${totalPages} 頁（每頁 10 本，依索書號排序）`;
+
+  const visible = allHoldings.slice((holdingPage - 1) * HOLDINGS_PER_PAGE, holdingPage * HOLDINGS_PER_PAGE);
+  document.getElementById('holdingList').innerHTML = visible.length
+    ? visible.map(h => {
+        const b = holdingBadge(h);
+        return `<div class="holding-entry">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
+            <span style="font-weight:600">館藏地：${escHtml(h.location || '—')}</span>
+            <span style="display:inline-flex;align-items:center;gap:0.5rem">
+              ${b.html}
+              ${h.reserveParams ? `<button class="holding-reserve-btn" data-params="${escHtml(JSON.stringify(h.reserveParams))}"
+                style="padding:0.25rem 0.75rem;background:var(--primary);color:#fff;border:none;border-radius:20px;font-size:0.8rem;cursor:pointer">預約</button>` : ''}
+            </span>
+          </div>
+          <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.15rem">
+            ${[
+              h.barcode ? `條碼號：${escHtml(h.barcode)}` : '',
+              h.callNo  ? `索書號：${escHtml(h.callNo)}` : '',
+              h.type    ? `類型：${escHtml(h.type)}` : '',
+              b.due     ? `應還：${escHtml(b.due)}` : '',
+            ].filter(Boolean).join('　')}
+          </div>
+        </div>`;
+      }).join('')
+    : `<span style="color:var(--text-muted);font-size:0.9rem">館藏資訊請至原系統確認</span>`;
+
+  const pager = document.getElementById('holdingPagination');
+  pager.innerHTML = totalPages > 1
+    ? `<button class="btn-page" data-page="${holdingPage - 1}" ${holdingPage === 1 ? 'disabled' : ''}>‹ 上一頁</button>
+       <span>第 ${holdingPage} / ${totalPages} 頁</span>
+       <button class="btn-page" data-page="${holdingPage + 1}" ${holdingPage === totalPages ? 'disabled' : ''}>下一頁 ›</button>`
+    : '';
+  pager.querySelectorAll('button:not(:disabled)').forEach(btn => {
+    btn.addEventListener('click', () => {
+      holdingPage = Number(btn.dataset.page);
+      renderHoldingPage();
+    });
+  });
+
+  document.querySelectorAll('.holding-reserve-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      let params = {};
+      try { params = JSON.parse(btn.dataset.params || '{}'); } catch (_) {}
+      doReserve(document.querySelector('.detail-title').textContent, params, btn);
+    });
+  });
+}
+
 function render(detail) {
   document.title = `${detail.title || '書籍詳情'} — 圖書館館藏查詢`;
 
@@ -85,34 +141,10 @@ function render(detail) {
     ? `<div id="reserveMsg" style="display:none;width:100%;font-size:0.85rem;padding:0.5rem 0.75rem;border-radius:var(--radius)"></div>`
     : `<a href="${escHtml(detailUrl)}" target="_blank" rel="noopener" style="${btnStyle}">前往原系統 ↗</a>`;
   const holdingsHtml = `
-    <div class="holding-row" style="flex-direction:column;gap:0.75rem;align-items:flex-start">
-      ${detail.holdings && detail.holdings.length > 0
-        ? detail.holdings.map(h => {
-            const b = holdingBadge(h);
-            return `
-            <div style="width:100%">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem">
-                <span style="font-weight:600">館藏地：${escHtml(h.location || '—')}</span>
-                <span style="display:inline-flex;align-items:center;gap:0.5rem">
-                  ${b.html}
-                  ${h.reserveParams ? `<button class="holding-reserve-btn" data-params="${escHtml(JSON.stringify(h.reserveParams))}"
-                    style="padding:0.25rem 0.75rem;background:var(--primary);color:#fff;border:none;border-radius:20px;font-size:0.8rem;cursor:pointer">預約</button>` : ''}
-                </span>
-              </div>
-              <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.15rem">
-                ${[
-                  h.barcode ? `條碼號：${escHtml(h.barcode)}` : '',
-                  h.callNo  ? `索書號：${escHtml(h.callNo)}` : '',
-                  h.type    ? `類型：${escHtml(h.type)}` : '',
-                  b.due     ? `應還：${escHtml(b.due)}` : '',
-                ].filter(Boolean).join('　')}
-              </div>
-            </div>`;
-          }).join('<hr style="border:none;border-top:1px solid var(--border);margin:0.25rem 0">')
-        : `<span style="color:var(--text-muted);font-size:0.9rem">館藏資訊請至原系統確認</span>`
-      }
-      ${holdingBtnHtml}
-    </div>`;
+    <p id="holdingSummary" class="holding-summary"></p>
+    <div id="holdingList" class="holding-row holding-list"></div>
+    <div id="holdingPagination" class="pagination holding-pagination"></div>
+    <div class="holding-actions">${holdingBtnHtml}</div>`;
 
   contentEl.innerHTML = `
     <div class="detail-wrapper">
@@ -135,13 +167,9 @@ function render(detail) {
       </div>
     </div>`;
 
-  document.querySelectorAll('.holding-reserve-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      let params = {};
-      try { params = JSON.parse(btn.dataset.params || '{}'); } catch (_) {}
-      doReserve(detail.title || '', params, btn);
-    });
-  });
+  allHoldings = detail.holdings || [];
+  holdingPage = 1;
+  renderHoldingPage();
 }
 
 // ── 站內線上預約 ──────────────────────────────────────

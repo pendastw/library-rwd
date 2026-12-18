@@ -255,14 +255,31 @@ module.exports = async (req, res) => {
           reserveParams,
         });
       });
-      // 有即時資料就用它取代 MARC 805 版本（含真正的借閱狀態）
+      // 即時表格可能只回傳前 10 冊；以條碼對應 MARC 805，保留其餘館藏。
       if (liveHoldings.length) {
-        detail.holdings = liveHoldings;
+        const liveByBarcode = new Map(liveHoldings.filter(h => h.barcode).map(h => [h.barcode, h]));
+        const matched = new Set();
+        detail.holdings = holdings.map(h => {
+          const live = liveByBarcode.get(h.barcode);
+          if (!live) return h;
+          matched.add(live);
+          return { ...h, ...live };
+        });
+        detail.holdings.push(...liveHoldings.filter(h => !matched.has(h)));
         detail.holdingsUrl = '';
       }
     } catch (e) {
       // 即時館藏抓取失敗就沿用上面的 MARC 805 版本（狀態顯示「請至館內確認」）
     }
+
+    const callNoSort = new Intl.Collator('zh-TW', { numeric: true, sensitivity: 'base' });
+    detail.holdings.sort((a, b) => {
+      const left = (a.callNo || '').trim();
+      const right = (b.callNo || '').trim();
+      if (!left) return right ? 1 : 0;
+      if (!right) return -1;
+      return callNoSort.compare(left, right) || callNoSort.compare(a.barcode || '', b.barcode || '');
+    });
 
     if (req.query.debughold === '1') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

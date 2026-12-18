@@ -578,6 +578,22 @@ img { max-width: 100%; display: block; }
 
 .holding-row:last-child { border-bottom: none; }
 
+.holding-summary {
+  padding: 0.65rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.holding-list { display: block; }
+.holding-entry + .holding-entry {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+.holding-pagination { margin: 0; padding: 0.75rem 1rem; }
+.holding-pagination:empty { display: none; }
+.holding-actions { padding: 0.5rem 1rem 0.9rem; }
+
 .holding-status {
   display: inline-block;
   padding: 0.15rem 0.5rem;
